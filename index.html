@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dynamic Income & Expense Tracker</title>
+  <meta name="theme-color" content="#10b981" />
+  <link rel="manifest" href="manifest.json" />
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('service-worker.js');
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --danger: #ef4444;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+      --border: #334155;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 16px;
+      background: var(--bg);
+      color: var(--text);
+      max-width: 520px;
+      margin-inline: auto;
+    }
+    h1 { font-size: 1.35rem; margin: 0 0 12px; color: var(--accent); text-align: center; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; }
+    input, select, button {
+      width: 100%;
+      padding: 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0b1220;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    button {
+      background: var(--accent);
+      color: #052e16;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+    button.secondary { background: #334155; color: var(--text); font-weight: 600; }
+    button.danger { background: var(--danger); color: white; padding: 6px 10px; font-size: 0.8rem; width: auto; margin: 0; }
+    .stat {
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+    }
+    .stat .val { font-size: 1.15rem; font-weight: 700; margin-top: 4px; }
+    .stat .lbl { font-size: 0.72rem; color: var(--muted); }
+    .green { color: var(--accent); }
+    .red { color: var(--danger); }
+    .blue { color: var(--blue); }
+    .amber { color: var(--amber); }
+    .progress-wrap {
+      background: #0b1220;
+      border-radius: 99px;
+      height: 12px;
+      overflow: hidden;
+      margin-top: 10px;
+      border: 1px solid var(--border);
+    }
+    .progress-bar { height: 100%; background: var(--accent); width: 0%; transition: 0.3s; }
+    .tx-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 0;
+      gap: 8px;
+    }
+    .tx-item:last-child { border-bottom: none; }
+    .tx-meta { font-size: 0.75rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+  <h1>🎯 ডাইনামিক ইনকাম ও খরচ ট্র্যাকার</h1>
+
+  <!-- টার্গেট সেটিংস -->
+  <div class="card">
+    <div class="grid-3">
+      <div>
+        <label>মোট টার্গেট (₹)</label>
+        <input type="number" id="targetAmount" value="90000" />
+      </div>
+      <div>
+        <label>মোট দিন</label>
+        <input type="number" id="totalDays" value="90" />
+      </div>
+      <div>
+        <label>শুরুর তারিখ</label>
+        <input type="date" id="startDate" />
+      </div>
+    </div>
+    <button class="secondary" onclick="saveSettings()">টার্গেট সেভ করুন</button>
+  </div>
+
+  <!-- ডাইনামিক ড্যাশবোর্ড -->
+  <div class="card">
+    <div class="grid-2" style="margin-bottom:10px;">
+      <div class="stat">
+        <div class="lbl">বাকি দিনের নতুন ডেইলি টার্গেট</div>
+        <div class="val amber" id="dynamicDailyTarget">₹0</div>
+      </div>
+      <div class="stat">
+        <div class="lbl">বাকি দিন</div>
+        <div class="val blue" id="remainingDays">90 দিন</div>
+      </div>
+    </div>
+    <div class="grid-3">
+      <div class="stat">
+        <div class="lbl">মোট আয়</div>
+        <div class="val green" id="totalIncome">₹0</div>
+      </div>
+      <div class="stat">
+        <div class="lbl">মোট খরচ</div>
+        <div class="val red" id="totalExpense">₹0</div>
+      </div>
+      <div class="stat">
+        <div class="lbl">নেট ব্যালেন্স</div>
+        <div class="val" id="netBalance">₹0</div>
+      </div>
+    </div>
+    <div class="grid-2" style="margin-top:10px;">
+      <div class="stat">
+        <div class="lbl">💵 ক্যাশ ব্যালেন্স</div>
+        <div class="val" id="cashBalance">₹0</div>
+      </div>
+      <div class="stat">
+        <div class="lbl">💳 অনলাইন/ব্যাংক</div>
+        <div class="val" id="onlineBalance">₹0</div>
+      </div>
+    </div>
+    <div class="progress-wrap"><div class="progress-bar" id="progressBar"></div></div>
+    <div style="text-align:center; font-size:0.78rem; color:var(--muted); margin-top:6px;" id="progressText">০% টার্গেট পূরণ</div>
+  </div>
+
+  <!-- নতুন এন্ট্রি -->
+  <div class="card">
+    <div class="grid-2" style="margin-bottom:8px;">
+      <div>
+        <label>ধরন</label>
+        <select id="txType">
+          <option value="income">আয় (Income)</option>
+          <option value="expense">খরচ (Expense)</option>
+        </select>
+      </div>
+      <div>
+        <label>মাধ্যম</label>
+        <select id="txMode">
+          <option value="cash">ক্যাশ (Cash)</option>
+          <option value="online">অনলাইন / ব্যাংক</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid-2" style="margin-bottom:8px;">
+      <div>
+        <label>টাকার পরিমাণ (₹)</label>
+        <input type="number" id="txAmount" placeholder="যেমন: 500" />
+      </div>
+      <div>
+        <label>তারিখ</label>
+        <input type="date" id="txDate" />
+      </div>
+    </div>
+    <div style="margin-bottom:6px;">
+      <label>বিবরণ (নোট)</label>
+      <input type="text" id="txNote" placeholder="যেমন: Rapido রাইড, তেল খরচ, খাবার" />
+    </div>
+    <button onclick="addTransaction()">হিসাব যোগ করুন</button>
+  </div>
+
+  <!-- লেনদেনের তালিকা -->
+  <div class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <strong style="font-size:0.95rem;">সাম্প্রতিক হিসাব</strong>
+      <button class="secondary" style="width:auto; padding:6px 10px; font-size:0.75rem; margin:0;" onclick="clearAllData()">সব মুছুন</button>
+    </div>
+    <div id="txList"></div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'dynamic_income_tracker_v1';
+
+    let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+      targetAmount: 90000,
+      totalDays: 90,
+      startDate: new Date().toISOString().split('T')[0],
+      transactions: []
+    };
+
+    document.getElementById('targetAmount').value = state.targetAmount;
+    document.getElementById('totalDays').value = state.totalDays;
+    document.getElementById('startDate').value = state.startDate;
+    document.getElementById('txDate').value = new Date().toISOString().split('T')[0];
+
+    function persist() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      render();
+    }
+
+    function saveSettings() {
+      state.targetAmount = Number(document.getElementById('targetAmount').value) || 0;
+      state.totalDays = Number(document.getElementById('totalDays').value) || 1;
+      state.startDate = document.getElementById('startDate').value || new Date().toISOString().split('T')[0];
+      persist();
+    }
+
+    function addTransaction() {
+      const type = document.getElementById('txType').value;
+      const mode = document.getElementById('txMode').value;
+      const amount = Number(document.getElementById('txAmount').value);
+      const date = document.getElementById('txDate').value || new Date().toISOString().split('T')[0];
+      const note = document.getElementById('txNote').value.trim() || (type === 'income' ? 'আয়' : 'খরচ');
+
+      if (!amount || amount <= 0) {
+        alert('সঠিক টাকার পরিমাণ লিখুন।');
+        return;
+      }
+
+      state.transactions.unshift({
+        id: Date.now(),
+        type,
+        mode,
+        amount,
+        date,
+        note
+      });
+
+      document.getElementById('txAmount').value = '';
+      document.getElementById('txNote').value = '';
+      persist();
+    }
+
+    function deleteTransaction(id) {
+      state.transactions = state.transactions.filter(t => t.id !== id);
+      persist();
+    }
+
+    function clearAllData() {
+      if (confirm('আপনি কি নিশ্চিত সব হিসাব মুছে ফেলতে চান?')) {
+        state.transactions = [];
+        persist();
+      }
+    }
+
+    function render() {
+      let totalIncome = 0, totalExpense = 0;
+      let cashBal = 0, onlineBal = 0;
+
+      state.transactions.forEach(t => {
+        if (t.type === 'income') {
+          totalIncome += t.amount;
+          if (t.mode === 'cash') cashBal += t.amount;
+          else onlineBal += t.amount;
+        } else {
+          totalExpense += t.amount;
+          if (t.mode === 'cash') cashBal -= t.amount;
+          else onlineBal -= t.amount;
+        }
+      });
+
+      const netBalance = totalIncome - totalExpense;
+      const remainingTarget = Math.max(0, state.targetAmount - totalIncome);
+
+      const start = new Date(state.startDate);
+      const today = new Date();
+      start.setHours(0,0,0,0);
+      today.setHours(0,0,0,0);
+      const passedDays = Math.floor((today - start) / (1000 * 60 * 60 * 24));
+      const remainingDays = Math.max(1, state.totalDays - passedDays);
+
+      const dynamicDaily = Math.ceil(remainingTarget / remainingDays);
+      const progress = state.targetAmount > 0 ? Math.min(100, (totalIncome / state.targetAmount) * 100) : 0;
+
+      document.getElementById('dynamicDailyTarget').textContent = '₹' + dynamicDaily.toLocaleString('en-IN');
+      document.getElementById('remainingDays').textContent = remainingDays + ' দিন';
+      document.getElementById('totalIncome').textContent = '₹' + totalIncome.toLocaleString('en-IN');
+      document.getElementById('totalExpense').textContent = '₹' + totalExpense.toLocaleString('en-IN');
+      document.getElementById('netBalance').textContent = '₹' + netBalance.toLocaleString('en-IN');
+      document.getElementById('cashBalance').textContent = '₹' + cashBal.toLocaleString('en-IN');
+      document.getElementById('onlineBalance').textContent = '₹' + onlineBal.toLocaleString('en-IN');
+      document.getElementById('progressBar').style.width = progress + '%';
+      document.getElementById('progressText').textContent = progress.toFixed(1) + '% টার্গেট পূরণ (বাকি: ₹' + remainingTarget.toLocaleString('en-IN') + ')';
+
+      const list = document.getElementById('txList');
+      if (state.transactions.length === 0) {
+        list.innerHTML = '<div style="text-align:center;color:var(--muted);padding:12px;">এখনও কোনো হিসাব যোগ করা হয়নি।</div>';
+        return;
+      }
+
+      list.innerHTML = state.transactions.map(t => `
+        <div class="tx-item">
+          <div>
+            <div><strong>${t.note}</strong></div>
+            <div class="tx-meta">${t.date} • ${t.mode === 'cash' ? 'ক্যাশ' : 'অনলাইন'}</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="${t.type === 'income' ? 'green' : 'red'}" style="font-weight:700;">
+              ${t.type === 'income' ? '+' : '-'}₹${t.amount.toLocaleString('en-IN')}
+            </span>
+            <button class="danger" onclick="deleteTransaction(${t.id})">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    render();
+  </script>
+</body>
+</html>
